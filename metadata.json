@@ -1,0 +1,6 @@
+{
+  "name": "TABLETAP",
+  "description": "Multi-Restaurant Management & QR Ordering SaaS Platform — Every Table. One Smart Experience.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
