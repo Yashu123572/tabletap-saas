@@ -2,23 +2,90 @@ import React, { useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { useTableTap } from '../context/TableTapContext';
 import type { AppWorkspace } from '../types/tabletap';
+import { getAccessibleWorkspaces } from '../utils/rbac';
 
-const NAV_ITEMS: { id: AppWorkspace; label: string }[] = [
-  { id: 'customer', label: 'Customer Menu' },
-  { id: 'kitchen', label: 'Kitchen KDS' },
-  { id: 'waiter', label: 'Waiter Floor' },
-  { id: 'admin', label: 'Admin Panel' },
-  { id: 'super_admin', label: 'Super Admin' },
-];
+const NAV_LABELS: Record<Exclude<AppWorkspace, 'auth'>, string> = {
+  customer: 'Customer Menu',
+  kitchen: 'Kitchen KDS',
+  waiter: 'Waiter Floor',
+  admin: 'Admin Panel',
+  super_admin: 'Super Admin',
+};
 
 export const TopBar: React.FC = () => {
-  const { workspace, setWorkspace } = useTableTap();
+  const {
+    workspace,
+    setWorkspace,
+    sessionUser,
+    isQrMode,
+    activeRestaurant,
+    activeTableNumber,
+  } = useTableTap();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const isDedicatedCustomerHeader =
+    isQrMode || (workspace === 'customer' && sessionUser.role === 'customer');
+
+  const allowedWorkspaces = getAccessibleWorkspaces(sessionUser.role);
+  const navItems = allowedWorkspaces.map((id) => ({
+    id,
+    label: NAV_LABELS[id as Exclude<AppWorkspace, 'auth'>],
+  }));
 
   const handleSelect = (id: AppWorkspace) => {
     setWorkspace(id);
     setMobileMenuOpen(false);
   };
+
+  // Dedicated, distraction-free Customer QR Digital Menu header (zero staff/admin nav clutter)
+  if (isDedicatedCustomerHeader) {
+    const initials = activeRestaurant.name
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() || '')
+      .join('');
+
+    return (
+      <header className="no-print sticky top-0 z-40 bg-white border-b border-[#E2DDD0]">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            {activeRestaurant.logoUrl ? (
+              <img
+                src={activeRestaurant.logoUrl}
+                alt={`${activeRestaurant.name} logo`}
+                className="w-8 h-8 rounded-lg object-cover border border-[#E2DDD0] shrink-0"
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="w-8 h-8 rounded-lg bg-[#11382B] text-[#C5F277] font-editorial text-xs font-bold flex items-center justify-center shrink-0"
+              >
+                {initials || 'TT'}
+              </div>
+            )}
+            <span className="font-editorial text-lg font-semibold tracking-tight text-[#11382B] truncate">
+              {activeRestaurant.name}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-4 shrink-0">
+            <span className="font-mono text-xs font-semibold text-[#11382B] tabular-nums whitespace-nowrap">
+              Table {activeTableNumber}
+            </span>
+            {!isQrMode && (
+              <button
+                type="button"
+                onClick={() => handleSelect('auth')}
+                className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#11382B] text-white hover:bg-[#0A241B] transition-colors whitespace-nowrap"
+              >
+                Staff Login
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header className="no-print sticky top-0 z-40 bg-white border-b border-[#E2DDD0]">
@@ -35,12 +102,12 @@ export const TopBar: React.FC = () => {
           TABLETAP
         </a>
 
-        {/* Zone 2: 5 concise single-line navigation links */}
+        {/* Zone 2: Role-scoped single-line navigation links */}
         <nav
           aria-label="Primary workspaces"
           className="hidden md:flex items-center gap-6 text-sm font-medium"
         >
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = workspace === item.id;
             return (
               <button
@@ -87,7 +154,7 @@ export const TopBar: React.FC = () => {
           aria-label="Mobile navigation"
           className="md:hidden border-t border-[#E2DDD0] bg-white px-4 py-3 space-y-1"
         >
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = workspace === item.id;
             return (
               <button

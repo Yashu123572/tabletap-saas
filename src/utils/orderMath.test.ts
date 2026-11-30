@@ -9,6 +9,8 @@ import {
   escapeCsvCell,
   generateOrdersCsv,
   getNextOrderStatus,
+  isOrderCancelled,
+  ORDER_STATUS_LABELS,
 } from './orderMath';
 import {
   buildTableQrUrl,
@@ -19,6 +21,11 @@ import {
   parseRouteFromSearch,
   sanitizeImageUrl,
 } from './tenantStore';
+import {
+  canAccessWorkspace,
+  getAccessibleWorkspaces,
+  getDefaultWorkspaceForRole,
+} from './rbac';
 import type { CartItem } from '../types/tabletap';
 
 test('cart pricing includes variant delta, add-ons, quantity, GST, and service charge', () => {
@@ -48,7 +55,13 @@ test('cart pricing includes variant delta, add-ons, quantity, GST, and service c
   assert.equal(totals.grandTotal, 1127);
 });
 
-test('order status workflow follows RECEIVED -> ACCEPTED -> PREPARING -> READY -> SERVED', () => {
+test('order status workflow follows New Order -> Accepted -> Preparing -> Ready -> Served / Cancelled', () => {
+  assert.equal(ORDER_STATUS_LABELS.RECEIVED, 'New Order');
+  assert.equal(ORDER_STATUS_LABELS.CANCELLED, 'Cancelled');
+  assert.equal(isOrderCancelled('CANCELLED'), true);
+  assert.equal(isOrderCancelled('REJECTED'), true);
+  assert.equal(isOrderCancelled('PREPARING'), false);
+
   assert.equal(getNextOrderStatus('RECEIVED'), 'ACCEPTED');
   assert.equal(getNextOrderStatus('ACCEPTED'), 'PREPARING');
   assert.equal(getNextOrderStatus('PREPARING'), 'READY');
@@ -56,9 +69,11 @@ test('order status workflow follows RECEIVED -> ACCEPTED -> PREPARING -> READY -
   assert.equal(getNextOrderStatus('SERVED'), null);
 
   assert.equal(canTransitionOrderStatus('RECEIVED', 'ACCEPTED'), true);
-  assert.equal(canTransitionOrderStatus('RECEIVED', 'REJECTED'), true);
-  assert.equal(canTransitionOrderStatus('READY', 'REJECTED'), false);
+  assert.equal(canTransitionOrderStatus('RECEIVED', 'CANCELLED'), true);
+  assert.equal(canTransitionOrderStatus('PREPARING', 'CANCELLED'), true);
+  assert.equal(canTransitionOrderStatus('READY', 'CANCELLED'), false);
   assert.equal(canTransitionOrderStatus('SERVED', 'PREPARING'), false);
+  assert.equal(canTransitionOrderStatus('CANCELLED', 'ACCEPTED'), false);
 });
 
 test('multi-tenant isolation keeps restaurant menus, tables, and orders completely separated', () => {
@@ -79,6 +94,31 @@ test('multi-tenant isolation keeps restaurant menus, tables, and orders complete
 
   const r1Tables = getTenantTables(seed, r1.id);
   assert.equal(r1Tables.every((t) => t.restaurantId === r1.id), true);
+});
+
+test('RBAC separates Customer QR guests from Owner, Kitchen, Waiter, and Super Admin workspaces', () => {
+  const guest = { role: 'customer' as const, restaurantId: null };
+  assert.equal(canAccessWorkspace(guest, 'customer', 'rest-kashi'), true);
+  assert.equal(canAccessWorkspace(guest, 'admin', 'rest-kashi'), false);
+  assert.equal(canAccessWorkspace(guest, 'kitchen', 'rest-kashi'), false);
+  assert.equal(canAccessWorkspace(guest, 'super_admin', 'rest-kashi'), false);
+  assert.deepEqual(getAccessibleWorkspaces('customer'), ['customer']);
+
+  const kitchen = { role: 'kitchen' as const, restaurantId: 'rest-kashi' };
+  assert.equal(canAccessWorkspace(kitchen, 'kitchen', 'rest-kashi'), true);
+  assert.equal(canAccessWorkspace(kitchen, 'kitchen', 'rest-other'), false);
+  assert.equal(canAccessWorkspace(kitchen, 'admin', 'rest-kashi'), false);
+  assert.equal(getDefaultWorkspaceForRole('kitchen'), 'kitchen');
+
+  const owner = { role: 'owner' as const, restaurantId: 'rest-kashi' };
+  assert.equal(canAccessWorkspace(owner, 'admin', 'rest-kashi'), true);
+  assert.equal(canAccessWorkspace(owner, 'admin', 'rest-other'), false);
+  assert.equal(canAccessWorkspace(owner, 'super_admin', 'rest-kashi'), false);
+  assert.deepEqual(getAccessibleWorkspaces('owner'), ['customer', 'kitchen', 'waiter', 'admin']);
+
+  const superAdmin = { role: 'super_admin' as const, restaurantId: null };
+  assert.equal(canAccessWorkspace(superAdmin, 'super_admin', 'rest-other'), true);
+  assert.equal(canAccessWorkspace(superAdmin, 'admin', 'rest-other'), true);
 });
 
 test('dashboard metrics compute today sales, revenue, AOV, and popular dishes accurately', () => {
@@ -104,15 +144,24 @@ test('CSV export escapes quotes and neutralizes spreadsheet formula injection', 
   assert.ok(csv.includes('TT-1004'));
 });
 
-test('QR URL builder, route parser, and image URL sanitizer behave safely', () => {
+test('QR URL builder, route parser (including mode=qr), and image URL sanitizer behave safely', () => {
   const url = buildTableQrUrl('https://tabletap.app/', 'kashi-spice-house', '4');
-  assert.equal(url, 'https://tabletap.app/?view=customer&r=kashi-spice-house&table=4');
+  assert.equal(url, 'https://tabletap.app/?view=customer&r=kashi-spice-house&table=4&mode=qr');
 
-  const parsed = parseRouteFromSearch('?view=customer&r=kashi-spice-house&table=4');
-  assert.deepEqual(parsed, {
+  const parsedQr = parseRouteFromSearch('?view=customer&r=kashi-spice-house&table=4&mode=qr');
+  assert.deepEqual(parsedQr, {
     workspace: 'customer',
     restaurantSlug: 'kashi-spice-house',
     tableNumber: '4',
+    isQrMode: true,
+  });
+
+  const parsedRegular = parseRouteFromSearch('?view=admin&r=kashi-spice-house');
+  assert.deepEqual(parsedRegular, {
+    workspace: 'admin',
+    restaurantSlug: 'kashi-spice-house',
+    tableNumber: null,
+    isQrMode: false,
   });
 
   assert.equal(sanitizeImageUrl('javascript:alert(1)'), '');

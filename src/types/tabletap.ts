@@ -8,6 +8,7 @@ export type OrderStatus =
   | 'PREPARING'
   | 'READY'
   | 'SERVED'
+  | 'CANCELLED'
   | 'REJECTED';
 
 export type OrderType = 'DINE_IN' | 'TAKEAWAY';
@@ -64,6 +65,7 @@ export interface Restaurant {
   slug: string;
   name: string;
   tagline: string;
+  logoUrl?: string;
   address: string;
   city: string;
   phone: string;
@@ -167,6 +169,7 @@ export interface OrderStatusHistoryEntry {
 export interface Order {
   id: string;
   orderCode: string;
+  trackingToken?: string;
   restaurantId: string;
   tableId: string | null;
   tableNumber: string | null;

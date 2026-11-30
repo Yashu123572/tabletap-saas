@@ -6,6 +6,7 @@ import {
   computeSalesSeries,
   formatInr,
   generateOrdersCsv,
+  isOrderCancelled,
 } from '../../utils/orderMath';
 
 export const AdminReports: React.FC = () => {
@@ -21,7 +22,7 @@ export const AdminReports: React.FC = () => {
   );
 
   const orderSplit = useMemo(() => {
-    const valid = tenantOrders.filter((o) => o.status !== 'REJECTED');
+    const valid = tenantOrders.filter((o) => !isOrderCancelled(o.status));
     const dineIn = valid.filter((o) => o.orderType === 'DINE_IN');
     const takeaway = valid.filter((o) => o.orderType === 'TAKEAWAY');
     return {

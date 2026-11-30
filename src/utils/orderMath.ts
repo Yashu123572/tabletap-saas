@@ -14,13 +14,18 @@ export const ORDER_STATUS_SEQUENCE: OrderStatus[] = [
 ];
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  RECEIVED: 'Received',
+  RECEIVED: 'New Order',
   ACCEPTED: 'Accepted',
   PREPARING: 'Preparing',
-  READY: 'Ready to Serve',
+  READY: 'Ready',
   SERVED: 'Served',
-  REJECTED: 'Rejected',
+  CANCELLED: 'Cancelled',
+  REJECTED: 'Cancelled',
 };
+
+export function isOrderCancelled(status: OrderStatus): boolean {
+  return status === 'CANCELLED' || status === 'REJECTED';
+}
 
 export function roundCurrency(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
@@ -94,9 +99,9 @@ export function getNextOrderStatus(current: OrderStatus): OrderStatus | null {
 
 export function canTransitionOrderStatus(from: OrderStatus, to: OrderStatus): boolean {
   if (from === to) return false;
-  if (from === 'SERVED' || from === 'REJECTED') return false;
-  if (to === 'REJECTED') {
-    return from === 'RECEIVED' || from === 'ACCEPTED';
+  if (from === 'SERVED' || from === 'CANCELLED' || from === 'REJECTED') return false;
+  if (to === 'CANCELLED' || to === 'REJECTED') {
+    return from === 'RECEIVED' || from === 'ACCEPTED' || from === 'PREPARING';
   }
   const fromIdx = ORDER_STATUS_SEQUENCE.indexOf(from);
   const toIdx = ORDER_STATUS_SEQUENCE.indexOf(to);
@@ -119,7 +124,7 @@ export function computeDashboardMetrics(
   referenceDate: Date = new Date()
 ): DashboardMetrics {
   const todayKey = referenceDate.toISOString().slice(0, 10);
-  const validOrders = orders.filter((o) => o.status !== 'REJECTED');
+  const validOrders = orders.filter((o) => !isOrderCancelled(o.status));
 
   const todayValid = validOrders.filter((o) => o.createdAt.slice(0, 10) === todayKey);
   const todayOrders = todayValid.length;
@@ -178,7 +183,7 @@ export function computeSalesSeries(
   period: 'daily' | 'weekly' | 'monthly',
   referenceDate: Date = new Date()
 ): SalesBucket[] {
-  const validOrders = orders.filter((o) => o.status !== 'REJECTED');
+  const validOrders = orders.filter((o) => !isOrderCancelled(o.status));
   const buckets: SalesBucket[] = [];
 
   if (period === 'daily') {

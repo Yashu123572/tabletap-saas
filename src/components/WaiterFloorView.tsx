@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ArrowUpRight, CheckCircle2, Users } from 'lucide-react';
 import { useTableTap } from '../context/TableTapContext';
-import { formatInr, formatMinutesAgo, ORDER_STATUS_LABELS } from '../utils/orderMath';
+import { formatInr, formatMinutesAgo, isOrderCancelled, ORDER_STATUS_LABELS } from '../utils/orderMath';
 
 export const WaiterFloorView: React.FC = () => {
   const {
@@ -23,7 +23,7 @@ export const WaiterFloorView: React.FC = () => {
         (o) =>
           o.orderType === 'DINE_IN' &&
           o.tableNumber === table.tableNumber &&
-          o.status !== 'REJECTED'
+          !isOrderCancelled(o.status)
       );
       const activeOrders = tableOrders.filter(
         (o) => o.status !== 'SERVED' || o.paymentStatus === 'PENDING'

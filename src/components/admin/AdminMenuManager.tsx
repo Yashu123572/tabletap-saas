@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import { Check, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { useTableTap } from '../../context/TableTapContext';
 import type { ItemAddon, ItemVariant, MenuItem } from '../../types/tabletap';
 import { formatInr } from '../../utils/orderMath';
@@ -20,9 +20,11 @@ const PRESET_PHOTOS = [
 export const AdminMenuManager: React.FC = () => {
   const {
     activeRestaurant,
+    isCloudConnected,
     tenantCategories,
     tenantMenuItems,
     saveMenuItem,
+    quickUpdateMenuItemPrice,
     deleteMenuItem,
     toggleMenuItemAvailability,
     addCategory,
@@ -51,8 +53,25 @@ export const AdminMenuManager: React.FC = () => {
   const [formError, setFormError] = useState('');
   const [uploading, setUploading] = useState(false);
 
-  // Delete confirmation
+  // Delete confirmation & inline price editing
   const [deleteTarget, setDeleteTarget] = useState<MenuItem | null>(null);
+  const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
+  const [inlinePriceValue, setInlinePriceValue] = useState<string>('');
+
+  const startInlinePriceEdit = (item: MenuItem) => {
+    setEditingPriceId(item.id);
+    setInlinePriceValue(String(item.price));
+  };
+
+  const commitInlinePrice = (item: MenuItem) => {
+    const parsed = Number(inlinePriceValue);
+    if (Number.isNaN(parsed) || parsed < 0) {
+      notify('Enter a valid non-negative price.', 'error');
+      return;
+    }
+    quickUpdateMenuItemPrice(item.id, parsed);
+    setEditingPriceId(null);
+  };
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -187,7 +206,7 @@ export const AdminMenuManager: React.FC = () => {
             Menu Management
           </h2>
           <p className="mt-1 text-sm text-[#5E6862]">
-            Manage dishes, categories, prices, variants, add-ons, and live availability.
+            Tap any price to update it instantly — changes reflect live on the Customer QR Menu ({isCloudConnected ? 'Supabase Realtime' : 'Live Sync'}).
           </p>
         </div>
         <button
@@ -320,8 +339,56 @@ export const AdminMenuManager: React.FC = () => {
                       {item.variants.length} var / {item.addons.length} add-on
                     </span>
                   </td>
-                  <td className="py-3 px-4 text-right font-mono font-semibold text-[#11382B] tabular-nums whitespace-nowrap">
-                    {formatInr(item.price, currency)}
+                  <td className="py-3 px-4 text-right whitespace-nowrap">
+                    {editingPriceId === item.id ? (
+                      <div className="inline-flex items-center justify-end gap-1">
+                        <span className="text-xs font-mono text-[#5E6862]">{currency}</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          autoFocus
+                          aria-label={`New price for ${item.name}`}
+                          value={inlinePriceValue}
+                          onChange={(e) => setInlinePriceValue(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              commitInlinePrice(item);
+                            } else if (e.key === 'Escape') {
+                              setEditingPriceId(null);
+                            }
+                          }}
+                          className="w-20 min-h-[34px] px-2 py-1 text-right font-mono text-sm font-semibold rounded-lg border border-[#11382B] bg-white focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Save price for ${item.name}`}
+                          onClick={() => commitInlinePrice(item)}
+                          className="w-8 h-8 rounded-lg bg-[#11382B] text-[#C5F277] inline-flex items-center justify-center hover:bg-[#0A241B]"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Cancel price edit"
+                          onClick={() => setEditingPriceId(null)}
+                          className="w-8 h-8 rounded-lg border border-[#E2DDD0] text-[#5E6862] inline-flex items-center justify-center hover:bg-[#F8F6F0]"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => startInlinePriceEdit(item)}
+                        aria-label={`Quick edit price for ${item.name} (${formatInr(item.price, currency)})`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono font-semibold text-[#11382B] tabular-nums hover:bg-[#F2F7F4] border border-transparent hover:border-[#CBE0D5] transition-colors"
+                      >
+                        <span>{formatInr(item.price, currency)}</span>
+                        <Pencil className="w-3 h-3 text-[#5E6862]" aria-hidden="true" />
+                      </button>
+                    )}
                   </td>
                   <td className="py-3 px-4 whitespace-nowrap">
                     <button

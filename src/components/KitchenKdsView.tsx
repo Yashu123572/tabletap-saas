@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Clock, Flame, UtensilsCrossed } from 'lucide-react';
 import { useTableTap } from '../context/TableTapContext';
 import type { Order, OrderStatus } from '../types/tabletap';
-import { formatMinutesAgo, ORDER_STATUS_LABELS } from '../utils/orderMath';
+import { formatMinutesAgo, isOrderCancelled, ORDER_STATUS_LABELS } from '../utils/orderMath';
 import { ConfirmDialog } from './ConfirmDialog';
 
 type KdsFilter = 'ACTIVE' | 'RECEIVED' | 'PREPARING' | 'READY' | 'DONE';
@@ -22,7 +22,7 @@ export const KitchenKdsView: React.FC = () => {
       preparing: tenantOrders.filter((o) => o.status === 'ACCEPTED' || o.status === 'PREPARING')
         .length,
       ready: tenantOrders.filter((o) => o.status === 'READY').length,
-      done: tenantOrders.filter((o) => o.status === 'SERVED' || o.status === 'REJECTED').length,
+      done: tenantOrders.filter((o) => o.status === 'SERVED' || isOrderCancelled(o.status)).length,
     };
   }, [tenantOrders]);
 
@@ -34,13 +34,13 @@ export const KitchenKdsView: React.FC = () => {
       if (filter === 'RECEIVED') return order.status === 'RECEIVED';
       if (filter === 'PREPARING') return order.status === 'ACCEPTED' || order.status === 'PREPARING';
       if (filter === 'READY') return order.status === 'READY';
-      return order.status === 'SERVED' || order.status === 'REJECTED';
+      return order.status === 'SERVED' || isOrderCancelled(order.status);
     });
   }, [tenantOrders, filter]);
 
   const handleConfirmReject = () => {
     if (!rejectTarget) return;
-    updateOrderStatus(rejectTarget.id, 'REJECTED', rejectReason.trim() || 'Rejected by kitchen');
+    updateOrderStatus(rejectTarget.id, 'CANCELLED', rejectReason.trim() || 'Cancelled by kitchen');
     setRejectTarget(null);
   };
 
@@ -54,6 +54,7 @@ export const KitchenKdsView: React.FC = () => {
         return 'text-[#11382B]';
       case 'READY':
         return 'text-[#15803D]';
+      case 'CANCELLED':
       case 'REJECTED':
         return 'text-[#B91C1C]';
       default:
@@ -83,10 +84,10 @@ export const KitchenKdsView: React.FC = () => {
           {(
             [
               { id: 'ACTIVE', label: `Active (${counts.active})` },
-              { id: 'RECEIVED', label: `Incoming (${counts.received})` },
-              { id: 'PREPARING', label: `Cooking (${counts.preparing})` },
+              { id: 'RECEIVED', label: `New Orders (${counts.received})` },
+              { id: 'PREPARING', label: `Preparing (${counts.preparing})` },
               { id: 'READY', label: `Ready (${counts.ready})` },
-              { id: 'DONE', label: `Completed (${counts.done})` },
+              { id: 'DONE', label: `Closed (${counts.done})` },
             ] as const
           ).map((tab) => (
             <button
@@ -196,7 +197,7 @@ export const KitchenKdsView: React.FC = () => {
 
                 {order.rejectionReason && (
                   <p className="mt-3 text-xs font-medium text-[#B91C1C]">
-                    Rejected: {order.rejectionReason}
+                    Cancelled: {order.rejectionReason}
                   </p>
                 )}
               </div>
@@ -217,7 +218,7 @@ export const KitchenKdsView: React.FC = () => {
                       onClick={() => setRejectTarget(order)}
                       className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#FECACA] bg-white text-[#B91C1C] text-sm font-semibold hover:bg-[#FEF2F2] transition-colors"
                     >
-                      Reject
+                      Cancel
                     </button>
                   </>
                 )}
@@ -254,7 +255,7 @@ export const KitchenKdsView: React.FC = () => {
                   </button>
                 )}
 
-                {(order.status === 'SERVED' || order.status === 'REJECTED') && (
+                {(order.status === 'SERVED' || isOrderCancelled(order.status)) && (
                   <p className="w-full text-center text-xs font-medium text-[#7A857E] py-1">
                     Closed · {ORDER_STATUS_LABELS[order.status]}
                   </p>
@@ -265,12 +266,12 @@ export const KitchenKdsView: React.FC = () => {
         </div>
       )}
 
-      {/* Reject Order Confirmation Dialog */}
+      {/* Cancel Order Confirmation Dialog */}
       <ConfirmDialog
         open={Boolean(rejectTarget)}
-        title={`Reject Order ${rejectTarget?.orderCode || ''}?`}
-        description="The customer will immediately see that this order could not be fulfilled."
-        confirmLabel="Reject Order"
+        title={`Cancel Order ${rejectTarget?.orderCode || ''}?`}
+        description="The customer will immediately see that this order has been cancelled."
+        confirmLabel="Cancel Order"
         destructive
         onConfirm={handleConfirmReject}
         onCancel={() => setRejectTarget(null)}

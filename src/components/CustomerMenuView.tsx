@@ -18,6 +18,7 @@ import {
   calculateCartTotals,
   formatInr,
   formatMinutesAgo,
+  isOrderCancelled,
   ORDER_STATUS_LABELS,
   ORDER_STATUS_SEQUENCE,
 } from '../utils/orderMath';
@@ -29,6 +30,7 @@ export const CustomerMenuView: React.FC = () => {
   const {
     state,
     isCloudConnected,
+    isQrMode,
     activeRestaurant,
     setActiveRestaurantById,
     activeTableNumber,
@@ -42,11 +44,12 @@ export const CustomerMenuView: React.FC = () => {
     updateCartQuantity,
     removeFromCart,
     placeOrder,
-    lastTrackedOrderId,
+    trackedOrder,
     setLastTrackedOrderId,
   } = useTableTap();
 
   const [orderType, setOrderType] = useState<OrderType>('DINE_IN');
+  const [submittingOrder, setSubmittingOrder] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [dietFilter, setDietFilter] = useState<DietFilter>('all');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
@@ -75,10 +78,19 @@ export const CustomerMenuView: React.FC = () => {
     [cart, activeRestaurant.settings]
   );
 
-  const trackedOrder = useMemo(() => {
-    if (!lastTrackedOrderId) return null;
-    return tenantOrders.find((o) => o.id === lastTrackedOrderId) || null;
-  }, [tenantOrders, lastTrackedOrderId]);
+  // Map quick-add default cart lines by menuItemId so cards show instant - qty + controls
+  const quickCartLineByItemId = useMemo(() => {
+    const map = new Map<string, { cartLineId: string; totalQty: number }>();
+    for (const line of cart) {
+      const existing = map.get(line.menuItemId);
+      if (existing) {
+        existing.totalQty += line.quantity;
+      } else {
+        map.set(line.menuItemId, { cartLineId: line.cartLineId, totalQty: line.quantity });
+      }
+    }
+    return map;
+  }, [cart]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -125,7 +137,12 @@ export const CustomerMenuView: React.FC = () => {
     setCustomizingItem(null);
   };
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
+  const handleQuickAdd = (item: MenuItem) => {
+    const defaultVar = item.variants.find((v) => v.isDefault) || item.variants[0] || null;
+    addToCart(item, 1, defaultVar, [], '');
+  };
+
+  const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setCheckoutError('');
     if (!customerName.trim()) {
@@ -136,18 +153,23 @@ export const CustomerMenuView: React.FC = () => {
       setCheckoutError('Please select a table number for dine-in orders.');
       return;
     }
-    const created = placeOrder({
-      orderType,
-      tableNumber: orderType === 'DINE_IN' ? activeTableNumber : null,
-      customerName,
-      customerPhone,
-      paymentMethod,
-      notes: orderNotes,
-    });
-    if (created) {
-      setCartOpen(false);
-      setTrackerOpen(true);
-      setOrderNotes('');
+    setSubmittingOrder(true);
+    try {
+      const created = await placeOrder({
+        orderType,
+        tableNumber: orderType === 'DINE_IN' ? activeTableNumber : null,
+        customerName,
+        customerPhone,
+        paymentMethod,
+        notes: orderNotes,
+      });
+      if (created) {
+        setCartOpen(false);
+        setTrackerOpen(true);
+        setOrderNotes('');
+      }
+    } finally {
+      setSubmittingOrder(false);
     }
   };
 
@@ -162,82 +184,120 @@ export const CustomerMenuView: React.FC = () => {
       {/* Restaurant Hero & QR Context Strip */}
       <section className="rounded-2xl bg-[#11382B] text-white p-5 sm:p-8 lg:px-10 lg:py-8">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="max-w-xl">
-            <p className="text-xs font-medium tracking-wide text-[#C5F277]">
-              Every Table. One Smart Experience. · {!isCloudConnected ? 'Demo Mode (Local Storage)' : 'Cloud Synced'}
-            </p>
-            <h1 className="mt-1.5 font-editorial text-2xl sm:text-4xl font-semibold tracking-tight text-white">
-              {activeRestaurant.name}
-            </h1>
-            <p className="mt-1.5 text-xs sm:text-sm text-white/80 leading-relaxed">
-              {activeRestaurant.tagline} · {activeRestaurant.address}, {activeRestaurant.city}
-            </p>
+          <div className="flex items-start gap-4 max-w-xl">
+            {activeRestaurant.logoUrl ? (
+              <img
+                src={activeRestaurant.logoUrl}
+                alt={`${activeRestaurant.name} logo`}
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-white/20 bg-white shrink-0"
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-white/10 border border-white/15 text-[#C5F277] font-editorial text-xl font-bold flex items-center justify-center shrink-0"
+              >
+                {activeRestaurant.name
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .map((w) => w[0]?.toUpperCase() || '')
+                  .join('')}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-xs font-medium tracking-wide text-[#C5F277]">
+                {isQrMode
+                  ? `Digital QR Menu · Table ${activeTableNumber}`
+                  : `Every Table. One Smart Experience. · ${!isCloudConnected ? 'Demo Mode (Local Storage)' : 'Live Menu Sync'}`}
+              </p>
+              <h1 className="mt-1 font-editorial text-2xl sm:text-4xl font-semibold tracking-tight text-white">
+                {activeRestaurant.name}
+              </h1>
+              <p className="mt-1.5 text-xs sm:text-sm text-white/80 leading-relaxed">
+                {activeRestaurant.tagline}
+                {activeRestaurant.address ? ` · ${activeRestaurant.address}` : ''}
+                {activeRestaurant.city ? `, ${activeRestaurant.city}` : ''}
+              </p>
+            </div>
           </div>
 
           {/* QR Table Identification & Order Mode Controls */}
           <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-2.5">
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="inline-flex rounded-lg bg-white/10 p-1">
-                <button
-                  type="button"
-                  onClick={() => setOrderType('DINE_IN')}
-                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                    orderType === 'DINE_IN'
-                      ? 'bg-[#C5F277] text-[#11382B]'
-                      : 'text-white/85 hover:text-white'
-                  }`}
-                >
-                  Dine-in
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOrderType('TAKEAWAY')}
-                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                    orderType === 'TAKEAWAY'
-                      ? 'bg-[#C5F277] text-[#11382B]'
-                      : 'text-white/85 hover:text-white'
-                  }`}
-                >
-                  Takeaway
-                </button>
+                {activeRestaurant.settings.acceptDineIn && (
+                  <button
+                    type="button"
+                    onClick={() => setOrderType('DINE_IN')}
+                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                      orderType === 'DINE_IN'
+                        ? 'bg-[#C5F277] text-[#11382B]'
+                        : 'text-white/85 hover:text-white'
+                    }`}
+                  >
+                    Dine-in
+                  </button>
+                )}
+                {activeRestaurant.settings.acceptTakeaway && (
+                  <button
+                    type="button"
+                    onClick={() => setOrderType('TAKEAWAY')}
+                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                      orderType === 'TAKEAWAY'
+                        ? 'bg-[#C5F277] text-[#11382B]'
+                        : 'text-white/85 hover:text-white'
+                    }`}
+                  >
+                    Takeaway
+                  </button>
+                )}
               </div>
 
-              {orderType === 'DINE_IN' && (
-                <label className="flex items-center gap-2 bg-white/10 rounded-lg px-3 py-1.5 text-xs text-white">
-                  <span className="text-white/75 whitespace-nowrap">QR Table</span>
-                  <select
-                    aria-label="Select table number"
-                    value={activeTableNumber}
-                    onChange={(e) => setActiveTableNumber(e.target.value)}
-                    className="bg-transparent font-mono font-semibold text-[#C5F277] focus:outline-none cursor-pointer"
-                  >
-                    {tenantTables.map((t) => (
-                      <option key={t.id} value={t.tableNumber} className="text-[#1B1F1D]">
-                        Table {t.tableNumber} ({t.label})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
+              {orderType === 'DINE_IN' &&
+                (isQrMode ? (
+                  <div className="flex items-center gap-2 bg-white/10 rounded-lg px-3 py-1.5 text-xs text-white">
+                    <span className="text-white/75 whitespace-nowrap">Your Table</span>
+                    <span className="font-mono font-semibold text-[#C5F277] tabular-nums">
+                      Table {activeTableNumber}
+                    </span>
+                  </div>
+                ) : (
+                  <label className="flex items-center gap-2 bg-white/10 rounded-lg px-3 py-1.5 text-xs text-white">
+                    <span className="text-white/75 whitespace-nowrap">QR Table</span>
+                    <select
+                      aria-label="Select table number"
+                      value={activeTableNumber}
+                      onChange={(e) => setActiveTableNumber(e.target.value)}
+                      className="bg-transparent font-mono font-semibold text-[#C5F277] focus:outline-none cursor-pointer"
+                    >
+                      {tenantTables.map((t) => (
+                        <option key={t.id} value={t.tableNumber} className="text-[#1B1F1D]">
+                          Table {t.tableNumber} ({t.label})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
             </div>
 
-            <label className="flex items-center gap-2 bg-white/10 rounded-lg px-3 py-1.5 text-xs text-white">
-              <span className="text-white/75 whitespace-nowrap">Outlet</span>
-              <select
-                aria-label="Switch demo restaurant outlet"
-                value={activeRestaurant.id}
-                onChange={(e) => setActiveRestaurantById(e.target.value)}
-                className="bg-transparent font-medium text-white focus:outline-none cursor-pointer max-w-[200px]"
-              >
-                {state.restaurants
-                  .filter((r) => r.isActive)
-                  .map((r) => (
-                    <option key={r.id} value={r.id} className="text-[#1B1F1D]">
-                      {r.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
+            {!isQrMode && state.restaurants.filter((r) => r.isActive).length > 1 && (
+              <label className="flex items-center gap-2 bg-white/10 rounded-lg px-3 py-1.5 text-xs text-white">
+                <span className="text-white/75 whitespace-nowrap">Outlet</span>
+                <select
+                  aria-label="Switch demo restaurant outlet"
+                  value={activeRestaurant.id}
+                  onChange={(e) => setActiveRestaurantById(e.target.value)}
+                  className="bg-transparent font-medium text-white focus:outline-none cursor-pointer max-w-[200px]"
+                >
+                  {state.restaurants
+                    .filter((r) => r.isActive)
+                    .map((r) => (
+                      <option key={r.id} value={r.id} className="text-[#1B1F1D]">
+                        {r.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
           </div>
         </div>
       </section>
@@ -321,7 +381,7 @@ export const CustomerMenuView: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {tenantOrders.length > 0 && !trackedOrder && (
             <button
               type="button"
@@ -329,7 +389,7 @@ export const CustomerMenuView: React.FC = () => {
                 setLastTrackedOrderId(tenantOrders[0].id);
                 setTrackerOpen(true);
               }}
-              className="min-h-[44px] px-4 py-2 text-xs font-semibold text-[#11382B] bg-white border border-[#E2DDD0] hover:bg-[#F2F7F4] rounded-xl transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-[#11382B] bg-white border border-[#E2DDD0] hover:bg-[#F2F7F4] rounded-xl transition-colors whitespace-nowrap"
             >
               Recent Order Status
             </button>
@@ -338,11 +398,11 @@ export const CustomerMenuView: React.FC = () => {
             type="button"
             onClick={() => setCartOpen(true)}
             aria-label={`Open cart with ${totals.itemCount} items`}
-            className="min-h-[44px] px-5 py-2.5 text-sm font-semibold rounded-xl bg-[#11382B] text-white hover:bg-[#0A241B] transition-colors inline-flex items-center gap-2.5 whitespace-nowrap"
+            className="min-h-[44px] px-4 py-2.5 text-sm font-semibold rounded-xl bg-[#11382B] text-white hover:bg-[#0A241B] transition-colors inline-flex items-center gap-2 whitespace-nowrap"
           >
             <ShoppingBag className="w-4 h-4 text-[#C5F277]" aria-hidden="true" />
             <span>View Cart</span>
-            <span className="font-mono tabular-nums text-[#C5F277]">
+            <span className="font-mono text-xs sm:text-sm tabular-nums text-[#C5F277]">
               ({totals.itemCount}) · {formatInr(totals.grandTotal, currency)}
             </span>
           </button>
@@ -448,26 +508,74 @@ export const CustomerMenuView: React.FC = () => {
                     {item.description}
                   </p>
 
-                  <div className="mt-4 pt-4 border-t border-[#EFECE3] flex items-center justify-between gap-3">
-                    <div>
+                  <div className="mt-4 pt-4 border-t border-[#EFECE3] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
                       <p className="font-mono text-base font-semibold text-[#11382B] tabular-nums">
                         {formatInr(item.price, currency)}
                       </p>
                       {(item.variants.length > 1 || item.addons.length > 0) && (
-                        <p className="text-[11px] text-[#7A857E]">Customizable</p>
+                        <button
+                          type="button"
+                          onClick={() => openCustomizeModal(item)}
+                          disabled={!item.isAvailable}
+                          className="text-[11px] font-medium text-[#5E6862] hover:text-[#11382B] hover:underline disabled:no-underline disabled:opacity-50"
+                        >
+                          Customize options
+                        </button>
                       )}
                     </div>
 
                     {item.isAvailable ? (
-                      <button
-                        type="button"
-                        onClick={() => openCustomizeModal(item)}
-                        className="min-h-[42px] px-4 py-2 text-xs font-semibold rounded-lg bg-[#11382B] text-white hover:bg-[#0A241B] transition-colors whitespace-nowrap"
-                      >
-                        Add / Customize
-                      </button>
+                      (() => {
+                        const cartEntry = quickCartLineByItemId.get(item.id);
+                        return cartEntry ? (
+                          <div className="flex items-center gap-1.5">
+                            <div className="inline-flex items-center rounded-lg border border-[#11382B] bg-[#F2F7F4]">
+                              <button
+                                type="button"
+                                aria-label={`Decrease ${item.name}`}
+                                onClick={() => updateCartQuantity(cartEntry.cartLineId, -1)}
+                                className="w-9 h-9 flex items-center justify-center text-[#11382B] hover:bg-[#E5EFEA] rounded-l-lg"
+                              >
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="w-7 text-center font-mono text-xs font-bold text-[#11382B] tabular-nums">
+                                {cartEntry.totalQty}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Increase ${item.name}`}
+                                onClick={() => handleQuickAdd(item)}
+                                className="w-9 h-9 flex items-center justify-center text-[#11382B] hover:bg-[#E5EFEA] rounded-r-lg"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleQuickAdd(item)}
+                              aria-label={`Add ${item.name} to cart`}
+                              className="min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#11382B] text-white hover:bg-[#0A241B] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+                            >
+                              <Plus className="w-3.5 h-3.5 text-[#C5F277]" aria-hidden="true" />
+                              <span>Add</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openCustomizeModal(item)}
+                              aria-label={`Customize ${item.name}`}
+                              className="min-h-[40px] px-3 py-2 text-xs font-semibold rounded-lg border border-[#E2DDD0] text-[#3E4742] hover:bg-[#F8F6F0] transition-colors whitespace-nowrap"
+                            >
+                              Options
+                            </button>
+                          </div>
+                        );
+                      })()
                     ) : (
-                      <span className="text-xs font-semibold text-[#B91C1C]">Sold Out</span>
+                      <span className="text-xs font-semibold text-[#B91C1C]">Unavailable</span>
                     )}
                   </div>
                 </div>
@@ -899,9 +1007,10 @@ export const CustomerMenuView: React.FC = () => {
                 <div className="p-5 border-t border-[#E2DDD0] bg-[#FCFBF8]">
                   <button
                     type="submit"
-                    className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#11382B] text-white text-sm font-semibold hover:bg-[#0A241B] transition-colors flex items-center justify-between"
+                    disabled={submittingOrder}
+                    className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#11382B] text-white text-sm font-semibold hover:bg-[#0A241B] disabled:opacity-60 transition-colors flex items-center justify-between"
                   >
-                    <span>Confirm & Send to Kitchen</span>
+                    <span>{submittingOrder ? 'Sending to Kitchen...' : 'Confirm & Send to Kitchen'}</span>
                     <span className="font-mono text-[#C5F277] tabular-nums">
                       {formatInr(totals.grandTotal, currency)}
                     </span>
@@ -947,9 +1056,9 @@ export const CustomerMenuView: React.FC = () => {
             </div>
 
             {/* Status Progress Stepper */}
-            {trackedOrder.status === 'REJECTED' ? (
+            {isOrderCancelled(trackedOrder.status) ? (
               <div className="mt-5 p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA]">
-                <p className="text-sm font-semibold text-[#B91C1C]">Order Rejected by Kitchen</p>
+                <p className="text-sm font-semibold text-[#B91C1C]">Order Cancelled by Kitchen</p>
                 <p className="mt-1 text-xs text-[#7F1D1D]">
                   Reason: {trackedOrder.rejectionReason || 'Item currently unavailable.'}
                 </p>

@@ -13,8 +13,7 @@ export const AdminTableQrManager: React.FC = () => {
     tenantOrders,
     saveTable,
     deleteTable,
-    setActiveTableNumber,
-    setWorkspace,
+    openQrPreviewForTable,
     notify,
   } = useTableTap();
 
@@ -253,13 +252,10 @@ export const AdminTableQrManager: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveTableNumber(tbl.tableNumber);
-                    setWorkspace('customer');
-                  }}
+                  onClick={() => openQrPreviewForTable(tbl.tableNumber)}
                   className="min-h-[36px] px-2 py-1.5 rounded-lg bg-[#11382B] text-white text-xs font-semibold hover:bg-[#0A241B] inline-flex items-center justify-center gap-1"
                 >
-                  <span>Open</span>
+                  <span>QR View</span>
                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Database, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Database, RefreshCw, ShieldCheck, Upload, X } from 'lucide-react';
 import { useTableTap } from '../../context/TableTapContext';
+import { isSupabaseConfigured, uploadMenuImageToSupabase } from '../../lib/supabase';
 import { ConfirmDialog } from '../ConfirmDialog';
 
 export const AdminSettings: React.FC = () => {
@@ -10,10 +11,13 @@ export const AdminSettings: React.FC = () => {
     updateRestaurantProfile,
     updateRestaurantSettings,
     resetDemoData,
+    notify,
   } = useTableTap();
 
   const [name, setName] = useState(activeRestaurant.name);
   const [tagline, setTagline] = useState(activeRestaurant.tagline);
+  const [logoUrl, setLogoUrl] = useState(activeRestaurant.logoUrl || '');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [city, setCity] = useState(activeRestaurant.city);
   const [address, setAddress] = useState(activeRestaurant.address);
   const [phone, setPhone] = useState(activeRestaurant.phone);
@@ -30,6 +34,7 @@ export const AdminSettings: React.FC = () => {
   useEffect(() => {
     setName(activeRestaurant.name);
     setTagline(activeRestaurant.tagline);
+    setLogoUrl(activeRestaurant.logoUrl || '');
     setCity(activeRestaurant.city);
     setAddress(activeRestaurant.address);
     setPhone(activeRestaurant.phone);
@@ -40,12 +45,43 @@ export const AdminSettings: React.FC = () => {
     setAcceptTakeaway(activeRestaurant.settings.acceptTakeaway);
   }, [activeRestaurant]);
 
+  const handleLogoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      notify('Please select a valid image file (PNG, JPG, WebP).', 'error');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      notify('Logo image must be smaller than 2 MB.', 'error');
+      return;
+    }
+    if (isSupabaseConfigured) {
+      setUploadingLogo(true);
+      try {
+        const uploaded = await uploadMenuImageToSupabase(activeRestaurant.id, file);
+        if (uploaded) setLogoUrl(uploaded);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Logo upload failed.', 'error');
+      } finally {
+        setUploadingLogo(false);
+      }
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setLogoUrl(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     updateRestaurantProfile({
       name: name.trim(),
       tagline: tagline.trim(),
+      logoUrl: logoUrl.trim() || undefined,
       city: city.trim(),
       address: address.trim(),
       phone: phone.trim(),
@@ -74,9 +110,59 @@ export const AdminSettings: React.FC = () => {
         </p>
       </div>
 
-      {/* Restaurant Profile */}
-      <form onSubmit={handleSaveProfile} className="rounded-xl bg-white border border-[#E2DDD0] p-6 space-y-4">
-        <h3 className="font-editorial text-lg font-semibold text-[#1B1F1D]">Restaurant Profile</h3>
+      {/* Restaurant Profile & Branding */}
+      <form onSubmit={handleSaveProfile} className="rounded-xl bg-white border border-[#E2DDD0] p-6 space-y-5">
+        <h3 className="font-editorial text-lg font-semibold text-[#1B1F1D]">
+          Restaurant Profile & Branding
+        </h3>
+
+        {/* Restaurant Logo Uploader */}
+        <div className="flex flex-wrap items-center gap-4 pb-4 border-b border-[#EFECE3]">
+          {logoUrl ? (
+            <img
+              src={logoUrl}
+              alt={`${name || 'Restaurant'} logo preview`}
+              className="w-16 h-16 rounded-xl object-cover border border-[#E2DDD0] bg-[#FCFBF8]"
+            />
+          ) : (
+            <div className="w-16 h-16 rounded-xl bg-[#11382B] text-[#C5F277] font-editorial text-xl font-bold flex items-center justify-center">
+              {(name || 'TT')
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((w) => w[0]?.toUpperCase() || '')
+                .join('')}
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold text-[#1B1F1D]">Restaurant Logo</p>
+            <p className="text-xs text-[#5E6862]">
+              Displayed at the top of your Customer QR Digital Menu.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <label className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#E2DDD0] bg-[#FCFBF8] text-xs font-semibold text-[#11382B] hover:bg-[#F2F7F4] inline-flex items-center gap-1.5 cursor-pointer">
+                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{uploadingLogo ? 'Uploading...' : 'Upload Logo'}</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleLogoFileChange}
+                  className="sr-only"
+                />
+              </label>
+              {logoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setLogoUrl('')}
+                  className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#E2DDD0] text-xs font-medium text-[#5E6862] hover:text-[#B91C1C] inline-flex items-center gap-1"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Remove</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="prof-name" className="block text-xs font-semibold text-[#1B1F1D]">
@@ -296,7 +382,10 @@ export const AdminSettings: React.FC = () => {
           <li>
             Open <span className="font-semibold">SQL Editor</span> in Supabase and run the complete migration file located at{' '}
             <code className="font-mono text-xs bg-[#F8F6F0] px-1.5 py-0.5 rounded">supabase/schema.sql</code>{' '}
-            (creates all 13 tables, Row Level Security policies, Realtime publication, and image storage bucket).
+            (creates all 13 tables, Row Level Security policies, atomic RPCs{' '}
+            <code className="font-mono text-xs bg-[#F8F6F0] px-1 py-0.5 rounded">create_restaurant_workspace</code>,{' '}
+            <code className="font-mono text-xs bg-[#F8F6F0] px-1 py-0.5 rounded">place_public_order</code>,{' '}
+            <code className="font-mono text-xs bg-[#F8F6F0] px-1 py-0.5 rounded">get_order_by_token</code>, Live Menu + Order Realtime publication, and image storage bucket).
           </li>
           <li>
             Copy your <code className="font-mono text-xs bg-[#F8F6F0] px-1.5 py-0.5 rounded">Project URL</code> and{' '}

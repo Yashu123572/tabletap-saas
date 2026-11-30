@@ -48,6 +48,7 @@ export interface ParsedRoute {
   workspace: AppWorkspace;
   restaurantSlug: string | null;
   tableNumber: string | null;
+  isQrMode: boolean;
 }
 
 export function parseRouteFromSearch(search: string): ParsedRoute {
@@ -55,6 +56,7 @@ export function parseRouteFromSearch(search: string): ParsedRoute {
   const viewParam = params.get('view');
   const restaurantSlug = params.get('r');
   const tableNumber = params.get('table');
+  const modeParam = params.get('mode');
 
   const validWorkspaces: AppWorkspace[] = [
     'customer',
@@ -76,6 +78,7 @@ export function parseRouteFromSearch(search: string): ParsedRoute {
     workspace,
     restaurantSlug,
     tableNumber,
+    isQrMode: modeParam === 'qr',
   };
 }
 
@@ -89,6 +92,7 @@ export function buildTableQrUrl(
     view: 'customer',
     r: restaurantSlug,
     table: tableNumber,
+    mode: 'qr',
   });
   return `${cleanOrigin}/?${params.toString()}`;
 }

@@ -5,6 +5,7 @@ import type { OrderStatus } from '../../types/tabletap';
 import {
   formatInr,
   getNextOrderStatus,
+  isOrderCancelled,
   ORDER_STATUS_LABELS,
 } from '../../utils/orderMath';
 
@@ -21,7 +22,13 @@ export const AdminOrdersManager: React.FC = () => {
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tenantOrders.filter((order) => {
-      if (statusFilter !== 'ALL' && order.status !== statusFilter) return false;
+      if (statusFilter !== 'ALL') {
+        if (statusFilter === 'CANCELLED') {
+          if (!isOrderCancelled(order.status)) return false;
+        } else if (order.status !== statusFilter) {
+          return false;
+        }
+      }
       if (dateFilter && order.createdAt.slice(0, 10) !== dateFilter) return false;
       if (q) {
         const hay = `${order.orderCode} ${order.customerName} ${order.tableNumber || 'takeaway'}`.toLowerCase();
@@ -63,7 +70,7 @@ export const AdminOrdersManager: React.FC = () => {
           className="min-h-[40px] px-3 py-2 text-sm rounded-lg border border-[#E2DDD0] bg-white focus:outline-none focus:border-[#11382B]"
         >
           <option value="ALL">All Statuses</option>
-          {(['RECEIVED', 'ACCEPTED', 'PREPARING', 'READY', 'SERVED', 'REJECTED'] as OrderStatus[]).map(
+          {(['RECEIVED', 'ACCEPTED', 'PREPARING', 'READY', 'SERVED', 'CANCELLED'] as OrderStatus[]).map(
             (st) => (
               <option key={st} value={st}>
                 {ORDER_STATUS_LABELS[st]}
@@ -146,7 +153,7 @@ export const AdminOrdersManager: React.FC = () => {
                         </button>
                       )}
 
-                      {order.paymentStatus === 'PENDING' && order.status !== 'REJECTED' && (
+                      {order.paymentStatus === 'PENDING' && !isOrderCancelled(order.status) && (
                         <button
                           type="button"
                           onClick={() => updateOrderPaymentStatus(order.id, 'PAID')}

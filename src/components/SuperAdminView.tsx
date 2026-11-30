@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ArrowUpRight, Building2 } from 'lucide-react';
 import { useTableTap } from '../context/TableTapContext';
-import { formatInr } from '../utils/orderMath';
+import { formatInr, isOrderCancelled } from '../utils/orderMath';
 
 export const SuperAdminView: React.FC = () => {
   const {
@@ -18,7 +18,7 @@ export const SuperAdminView: React.FC = () => {
   const platformStats = useMemo(() => {
     const totalRestaurants = state.restaurants.length;
     const activeRestaurants = state.restaurants.filter((r) => r.isActive).length;
-    const validOrders = state.orders.filter((o) => o.status !== 'REJECTED');
+    const validOrders = state.orders.filter((o) => !isOrderCancelled(o.status));
     const platformGmv = validOrders.reduce((sum, o) => sum + o.totalAmount, 0);
     return {
       totalRestaurants,
@@ -105,7 +105,7 @@ export const SuperAdminView: React.FC = () => {
             <tbody className="divide-y divide-[#EFECE3] text-sm">
               {state.restaurants.map((rest) => {
                 const restOrders = state.orders.filter(
-                  (o) => o.restaurantId === rest.id && o.status !== 'REJECTED'
+                  (o) => o.restaurantId === rest.id && !isOrderCancelled(o.status)
                 );
                 const restGmv = restOrders.reduce((s, o) => s + o.totalAmount, 0);
                 const isSelected = rest.id === activeRestaurant.id;
