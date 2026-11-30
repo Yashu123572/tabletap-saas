@@ -154,6 +154,7 @@ test('QR URL builder, route parser (including mode=qr), and image URL sanitizer 
     restaurantSlug: 'kashi-spice-house',
     tableNumber: '4',
     isQrMode: true,
+    trackToken: null,
   });
 
   const parsedRegular = parseRouteFromSearch('?view=admin&r=kashi-spice-house');
@@ -162,7 +163,12 @@ test('QR URL builder, route parser (including mode=qr), and image URL sanitizer 
     restaurantSlug: 'kashi-spice-house',
     tableNumber: null,
     isQrMode: false,
+    trackToken: null,
   });
+
+  const parsedTrack = parseRouteFromSearch('?track=a1b2c3d4-1003-4a5b-8c9d-000000001003');
+  assert.equal(parsedTrack.workspace, 'customer');
+  assert.equal(parsedTrack.trackToken, 'a1b2c3d4-1003-4a5b-8c9d-000000001003');
 
   assert.equal(sanitizeImageUrl('javascript:alert(1)'), '');
   assert.equal(sanitizeImageUrl('data:text/html,<script>alert(1)</script>'), '');

@@ -582,28 +582,11 @@ export async function placeCloudOrder(input: {
   return parsed;
 }
 
-/**
- * Fetches a single guest order securely using its UUID + secret tracking token
- * via `get_order_by_token` RPC (no cross-guest data exposure).
- */
-export async function fetchTrackedOrderByToken(
-  orderId: string,
-  trackingToken: string
-): Promise<Order | null> {
-  const client = getSupabaseClient();
-  if (!client) return null;
-
-  const { data, error } = await client.rpc('get_order_by_token', {
-    p_order_id: orderId,
-    p_token: trackingToken,
-  });
-
-  if (error || !data) return null;
-  const raw = data as Record<string, unknown>;
+function mapTrackedOrderRow(raw: Record<string, unknown>, fallbackToken: string): Order {
   return {
     id: String(raw.id),
     orderCode: String(raw.orderCode),
-    trackingToken: String(raw.trackingToken || trackingToken),
+    trackingToken: String(raw.trackingToken || fallbackToken),
     restaurantId: String(raw.restaurantId),
     tableId: raw.tableId ? String(raw.tableId) : null,
     tableNumber: raw.tableNumber ? String(raw.tableNumber) : null,
@@ -624,6 +607,58 @@ export async function fetchTrackedOrderByToken(
     createdAt: String(raw.createdAt || new Date().toISOString()),
     updatedAt: String(raw.updatedAt || new Date().toISOString()),
   };
+}
+
+/**
+ * Fetches a single guest order securely using its UUID + secret tracking token
+ * via `get_order_by_token` RPC (no cross-guest data exposure).
+ */
+export async function fetchTrackedOrderByToken(
+  orderId: string,
+  trackingToken: string
+): Promise<Order | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+
+  const { data, error } = await client.rpc('get_order_by_token', {
+    p_order_id: orderId,
+    p_token: trackingToken,
+  });
+
+  if (error) {
+    throw new Error(error.message || 'Could not fetch order status from database.');
+  }
+  if (!data) return null;
+  return mapTrackedOrderRow(data as Record<string, unknown>, trackingToken);
+}
+
+/**
+ * Fetches a single guest order using only its unique tracking token (UUID)
+ * via `get_order_by_unique_token` RPC.
+ */
+export async function fetchTrackedOrderByUniqueToken(
+  trackingToken: string
+): Promise<Order | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+
+  const { data, error } = await client.rpc('get_order_by_unique_token', {
+    p_token: trackingToken,
+  });
+
+  if (error) {
+    if (
+      error.code === 'PGRST202' ||
+      error.message?.toLowerCase().includes('get_order_by_unique_token')
+    ) {
+      throw new Error(
+        'Single-token lookup RPC is not installed in Supabase yet. Run supabase/migrations/20261130_order_tracking_token_rpc.sql in SQL Editor, or enter your full orderId:token.'
+      );
+    }
+    throw new Error(error.message || 'Could not look up order with this token.');
+  }
+  if (!data) return null;
+  return mapTrackedOrderRow(data as Record<string, unknown>, trackingToken);
 }
 
 /**

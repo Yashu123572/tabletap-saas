@@ -51,6 +51,11 @@ import {
   slugifyRestaurantName,
 } from '../utils/tenantStore';
 import { getDefaultWorkspaceForRole } from '../utils/rbac';
+import {
+  findLocalOrderByToken,
+  generateUniqueOrderToken,
+  parseOrderTokenInput,
+} from '../utils/orderTracking';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 import {
   addCloudCategory,
@@ -61,6 +66,7 @@ import {
   deleteCloudTable,
   fetchCloudPlatformBundle,
   fetchTrackedOrderByToken,
+  fetchTrackedOrderByUniqueToken,
   placeCloudOrder,
   resolveCloudSession,
   saveCloudMenuItem,
@@ -196,6 +202,11 @@ interface TableTapContextValue {
   lastTrackedOrderId: string | null;
   setLastTrackedOrderId: (id: string | null) => void;
   trackedOrder: Order | null;
+  initialTrackToken: string | null;
+  fetchOrderStatusByToken: (
+    rawToken: string,
+    orderIdHint?: string | null
+  ) => Promise<{ ok: true; order: Order } | { ok: false; error: string }>;
   placeOrder: (input: PlaceOrderInput) => Promise<Order | null>;
 
   // Order & Floor mutations
@@ -261,7 +272,22 @@ function loadPersistedDemoState(): TableTapState {
         Array.isArray(parsed.menuItems) &&
         Array.isArray(parsed.orders)
       ) {
-        return parsed;
+        const seedOrders = createSeedState().orders;
+        const seedTokenById = new Map<string, string>();
+        for (const seed of seedOrders) {
+          if (seed.trackingToken) seedTokenById.set(seed.id, seed.trackingToken);
+        }
+        return {
+          ...parsed,
+          orders: parsed.orders.map((o) =>
+            o.trackingToken
+              ? o
+              : {
+                  ...o,
+                  trackingToken: seedTokenById.get(o.id) || generateUniqueOrderToken(),
+                }
+          ),
+        };
       }
     }
   } catch {
@@ -341,6 +367,9 @@ export const TableTapProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const sessionRef = useRef<SessionUser>(sessionUser);
   sessionRef.current = sessionUser;
+
+  const stateRef = useRef<TableTapState>(state);
+  stateRef.current = state;
 
   const notify = useCallback((message: string, tone: ToastNotice['tone'] = 'info') => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -558,12 +587,16 @@ export const TableTapProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     let active = true;
 
     const loadGuestOrder = async () => {
-      const order = await fetchTrackedOrderByToken(
-        trackedTokenRef.orderId,
-        trackedTokenRef.trackingToken
-      );
-      if (active && order) {
-        setCloudTrackedOrder(order);
+      try {
+        const order = await fetchTrackedOrderByToken(
+          trackedTokenRef.orderId,
+          trackedTokenRef.trackingToken
+        );
+        if (active && order) {
+          setCloudTrackedOrder(order);
+        }
+      } catch {
+        // Ignore transient polling failures
       }
     };
 
@@ -683,6 +716,87 @@ export const TableTapProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     return null;
   }, [tenantOrders, lastTrackedOrderId, cloudTrackedOrder, activeRestaurant.id]);
+
+  const fetchOrderStatusByToken = useCallback(
+    async (
+      rawToken: string,
+      orderIdHint?: string | null
+    ): Promise<{ ok: true; order: Order } | { ok: false; error: string }> => {
+      const parsed = parseOrderTokenInput(rawToken);
+      if (!parsed.ok) {
+        return { ok: false, error: parsed.error };
+      }
+
+      const effectiveOrderId = parsed.value.orderId || orderIdHint || null;
+
+      if (isSupabaseConfigured) {
+        try {
+          let fetched: Order | null = null;
+          if (effectiveOrderId) {
+            fetched = await fetchTrackedOrderByToken(effectiveOrderId, parsed.value.token);
+          } else {
+            fetched = await fetchTrackedOrderByUniqueToken(parsed.value.token);
+          }
+
+          if (!fetched) {
+            return {
+              ok: false,
+              error: 'No active order was found for that token. Please double-check your receipt.',
+            };
+          }
+
+          const tokenRef: TrackedTokenRef = {
+            orderId: fetched.id,
+            trackingToken: parsed.value.token,
+            restaurantId: fetched.restaurantId,
+          };
+          setTrackedTokenRef(tokenRef);
+          setCloudTrackedOrder(fetched);
+          setLastTrackedOrderId(fetched.id);
+          try {
+            window.sessionStorage.setItem(TRACKED_ORDER_KEY, JSON.stringify(tokenRef));
+          } catch {
+            // Ignore sessionStorage errors
+          }
+          return { ok: true, order: fetched };
+        } catch (err) {
+          const message =
+            err instanceof Error
+              ? err.message
+              : 'Could not reach the database to fetch order status.';
+          return { ok: false, error: message };
+        }
+      }
+
+      // Local / Demo Mode lookup using exact unique token matching
+      const matched = findLocalOrderByToken(stateRef.current.orders, {
+        ...parsed.value,
+        orderId: effectiveOrderId,
+      });
+
+      if (!matched) {
+        return {
+          ok: false,
+          error: 'No active order was found for that token. Please double-check your receipt.',
+        };
+      }
+
+      const tokenRef: TrackedTokenRef = {
+        orderId: matched.id,
+        trackingToken: matched.trackingToken || parsed.value.token,
+        restaurantId: matched.restaurantId,
+      };
+      setTrackedTokenRef(tokenRef);
+      setLastTrackedOrderId(matched.id);
+      try {
+        window.sessionStorage.setItem(TRACKED_ORDER_KEY, JSON.stringify(tokenRef));
+      } catch {
+        // Ignore sessionStorage errors
+      }
+      return { ok: true, order: matched };
+    },
+    []
+  );
 
   // Keep cart item prices synchronized automatically if owner edits menu prices live!
   useEffect(() => {
@@ -831,6 +945,7 @@ export const TableTapProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const seqNum = 1005 + state.orders.length;
       const orderId = `ord-${Date.now()}`;
       const orderCode = `TT-${seqNum}`;
+      const trackingToken = generateUniqueOrderToken();
 
       const matchedTable =
         input.orderType === 'DINE_IN' && input.tableNumber
@@ -840,6 +955,7 @@ export const TableTapProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const newOrder: Order = {
         id: orderId,
         orderCode,
+        trackingToken,
         restaurantId: activeRestaurant.id,
         tableId: matchedTable?.id || null,
         tableNumber: input.orderType === 'DINE_IN' ? input.tableNumber : null,
@@ -890,6 +1006,18 @@ export const TableTapProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             )
           : prev.tables,
       }));
+
+      const tokenRef: TrackedTokenRef = {
+        orderId,
+        trackingToken,
+        restaurantId: activeRestaurant.id,
+      };
+      setTrackedTokenRef(tokenRef);
+      try {
+        window.sessionStorage.setItem(TRACKED_ORDER_KEY, JSON.stringify(tokenRef));
+      } catch {
+        // Ignore sessionStorage errors
+      }
 
       setCart([]);
       setLastTrackedOrderId(orderId);
@@ -1894,6 +2022,8 @@ export const TableTapProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     lastTrackedOrderId,
     setLastTrackedOrderId,
     trackedOrder,
+    initialTrackToken: initialRoute.trackToken,
+    fetchOrderStatusByToken,
     placeOrder,
     updateOrderStatus,
     updateOrderPaymentStatus,

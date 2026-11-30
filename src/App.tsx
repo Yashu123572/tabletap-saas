@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { TableTapProvider, useTableTap } from './context/TableTapContext';
 import { TopBar } from './components/TopBar';
@@ -8,6 +8,7 @@ import { WaiterFloorView } from './components/WaiterFloorView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { SuperAdminView } from './components/SuperAdminView';
 import { AuthOnboardingView } from './components/AuthOnboardingView';
+import { OrderTrackingStatus } from './components/OrderTrackingStatus';
 import { ToastStack } from './components/ToastStack';
 import { canAccessWorkspace } from './utils/rbac';
 
@@ -72,7 +73,16 @@ const TableTapShell: React.FC = () => {
     activeRestaurant,
     setWorkspace,
     setAdminTab,
+    initialTrackToken,
   } = useTableTap();
+
+  const [welcomeTrackerOpen, setWelcomeTrackerOpen] = useState(false);
+
+  useEffect(() => {
+    if (isCloudConnected && !hasAnyRestaurants && initialTrackToken) {
+      setWelcomeTrackerOpen(true);
+    }
+  }, [isCloudConnected, hasAnyRestaurants, initialTrackToken]);
 
   const hasAccess = canAccessWorkspace(sessionUser, workspace, activeRestaurant.id);
   const canOpenSettings = canAccessWorkspace(sessionUser, 'admin', activeRestaurant.id);
@@ -115,14 +125,28 @@ const TableTapShell: React.FC = () => {
                 Your Supabase database is connected and ready. Register your first restaurant to
                 create your live digital menu and scannable table QR codes.
               </p>
-              <button
-                type="button"
-                onClick={() => setWorkspace('auth')}
-                className="mt-6 min-h-[44px] px-6 py-2.5 rounded-xl bg-[#11382B] text-white text-sm font-semibold hover:bg-[#0A241B]"
-              >
-                Register First Restaurant
-              </button>
+              <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setWorkspace('auth')}
+                  className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-[#11382B] text-white text-sm font-semibold hover:bg-[#0A241B] transition-colors whitespace-nowrap"
+                >
+                  Register First Restaurant
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWelcomeTrackerOpen(true)}
+                  className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl border border-[#E2DDD0] bg-white text-sm font-semibold text-[#11382B] hover:bg-[#F2F7F4] transition-colors whitespace-nowrap"
+                >
+                  Track Order
+                </button>
+              </div>
             </section>
+            <OrderTrackingStatus
+              isOpen={welcomeTrackerOpen}
+              onClose={() => setWelcomeTrackerOpen(false)}
+              initialToken={initialTrackToken}
+            />
           </main>
         ) : !hasAccess ? (
           <ProtectedWorkspaceGate workspaceName={WORKSPACE_TITLES[workspace] || 'Staff'} />

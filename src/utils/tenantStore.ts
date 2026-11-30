@@ -49,6 +49,7 @@ export interface ParsedRoute {
   restaurantSlug: string | null;
   tableNumber: string | null;
   isQrMode: boolean;
+  trackToken: string | null;
 }
 
 export function parseRouteFromSearch(search: string): ParsedRoute {
@@ -57,6 +58,11 @@ export function parseRouteFromSearch(search: string): ParsedRoute {
   const restaurantSlug = params.get('r');
   const tableNumber = params.get('table');
   const modeParam = params.get('mode');
+  const trackParam = params.get('track')?.trim() || null;
+  const orderParam = params.get('order')?.trim() || null;
+  const tokenParam = params.get('token')?.trim() || null;
+  const trackToken =
+    orderParam && tokenParam ? `${orderParam}:${tokenParam}` : trackParam || tokenParam || null;
 
   const validWorkspaces: AppWorkspace[] = [
     'customer',
@@ -70,7 +76,7 @@ export function parseRouteFromSearch(search: string): ParsedRoute {
   let workspace: AppWorkspace = 'customer';
   if (viewParam && validWorkspaces.includes(viewParam as AppWorkspace)) {
     workspace = viewParam as AppWorkspace;
-  } else if (tableNumber) {
+  } else if (tableNumber || trackToken) {
     workspace = 'customer';
   }
 
@@ -79,6 +85,7 @@ export function parseRouteFromSearch(search: string): ParsedRoute {
     restaurantSlug,
     tableNumber,
     isQrMode: modeParam === 'qr',
+    trackToken,
   };
 }
 
@@ -622,6 +629,7 @@ export function createSeedState(now: Date = new Date()): TableTapState {
     {
       id: 'ord-1004',
       orderCode: 'TT-1004',
+      trackingToken: 'a1b2c3d4-1004-4a5b-8c9d-000000001004',
       restaurantId: rest1Id,
       tableId: 'tbl-1-2',
       tableNumber: '2',
@@ -686,6 +694,7 @@ export function createSeedState(now: Date = new Date()): TableTapState {
     {
       id: 'ord-1003',
       orderCode: 'TT-1003',
+      trackingToken: 'a1b2c3d4-1003-4a5b-8c9d-000000001003',
       restaurantId: rest1Id,
       tableId: 'tbl-1-3',
       tableNumber: '3',
@@ -761,6 +770,7 @@ export function createSeedState(now: Date = new Date()): TableTapState {
     {
       id: 'ord-1002',
       orderCode: 'TT-1002',
+      trackingToken: 'a1b2c3d4-1002-4a5b-8c9d-000000001002',
       restaurantId: rest1Id,
       tableId: 'tbl-1-5',
       tableNumber: '5',
@@ -822,6 +832,7 @@ export function createSeedState(now: Date = new Date()): TableTapState {
     {
       id: 'ord-1001',
       orderCode: 'TT-1001',
+      trackingToken: 'a1b2c3d4-1001-4a5b-8c9d-000000001001',
       restaurantId: rest1Id,
       tableId: null,
       tableNumber: null,
@@ -882,6 +893,7 @@ export function createSeedState(now: Date = new Date()): TableTapState {
     {
       id: 'ord-0998',
       orderCode: 'TT-0998',
+      trackingToken: 'a1b2c3d4-0998-4a5b-8c9d-000000000998',
       restaurantId: rest1Id,
       tableId: 'tbl-1-4',
       tableNumber: '4',
@@ -927,6 +939,7 @@ export function createSeedState(now: Date = new Date()): TableTapState {
     {
       id: 'ord-0995',
       orderCode: 'TT-0995',
+      trackingToken: 'a1b2c3d4-0995-4a5b-8c9d-000000000995',
       restaurantId: rest1Id,
       tableId: 'tbl-1-1',
       tableNumber: '1',
@@ -973,6 +986,7 @@ export function createSeedState(now: Date = new Date()): TableTapState {
     {
       id: 'ord-2001',
       orderCode: 'TT-2001',
+      trackingToken: 'a1b2c3d4-2001-4a5b-8c9d-000000002001',
       restaurantId: rest2Id,
       tableId: 'tbl-2-1',
       tableNumber: '1',
