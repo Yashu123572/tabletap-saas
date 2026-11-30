@@ -6,7 +6,6 @@ import { formatInr, isOrderCancelled } from '../utils/orderMath';
 export const SuperAdminView: React.FC = () => {
   const {
     state,
-    isCloudConnected,
     activeRestaurant,
     setActiveRestaurantById,
     setWorkspace,
@@ -33,7 +32,7 @@ export const SuperAdminView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E2DDD0]">
         <div>
           <p className="text-xs font-medium text-[#5E6862]">
-            TABLETAP SaaS Platform · {isCloudConnected ? 'Supabase Cloud' : 'Demo Mode (Multi-Tenant Local)'}
+            TABLETAP SaaS Platform · Supabase Cloud
           </p>
           <h1 className="mt-1 font-editorial text-2xl sm:text-3xl font-semibold text-[#1B1F1D]">
             Super Admin Console

@@ -8,7 +8,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 type KdsFilter = 'ACTIVE' | 'RECEIVED' | 'PREPARING' | 'READY' | 'DONE';
 
 export const KitchenKdsView: React.FC = () => {
-  const { activeRestaurant, isCloudConnected, tenantOrders, updateOrderStatus } = useTableTap();
+  const { activeRestaurant, tenantOrders, updateOrderStatus } = useTableTap();
   const [filter, setFilter] = useState<KdsFilter>('ACTIVE');
   const [rejectTarget, setRejectTarget] = useState<Order | null>(null);
   const [rejectReason, setRejectReason] = useState('Item temporarily out of stock');
@@ -68,8 +68,7 @@ export const KitchenKdsView: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#E2DDD0]">
         <div>
           <p className="text-xs font-medium text-[#5E6862]">
-            {activeRestaurant.name} ·{' '}
-            {isCloudConnected ? 'Supabase Realtime Active' : 'Demo Mode (Cross-Tab Live Sync)'}
+            {activeRestaurant.name} · Supabase Realtime Active
           </p>
           <h1 className="mt-1 font-editorial text-2xl sm:text-3xl font-semibold text-[#1B1F1D]">
             Kitchen Display System

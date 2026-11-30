@@ -24,7 +24,6 @@ type DietFilter = 'all' | 'veg' | 'non_veg';
 export const CustomerMenuView: React.FC = () => {
   const {
     state,
-    isCloudConnected,
     isQrMode,
     activeRestaurant,
     setActiveRestaurantById,
@@ -218,7 +217,7 @@ export const CustomerMenuView: React.FC = () => {
               <p className="text-xs font-medium tracking-wide text-[#C5F277]">
                 {isQrMode
                   ? `Digital QR Menu · Table ${activeTableNumber}`
-                  : `Every Table. One Smart Experience. · ${!isCloudConnected ? 'Demo Mode (Local Storage)' : 'Live Menu Sync'}`}
+                  : 'Every Table. One Smart Experience. · Live Menu Sync'}
               </p>
               <h1 className="mt-1 font-editorial text-2xl sm:text-4xl font-semibold tracking-tight text-white">
                 {activeRestaurant.name}

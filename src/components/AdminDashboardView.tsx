@@ -31,37 +31,50 @@ const SIDEBAR_ITEMS: { id: AdminTab; label: string; icon: React.ComponentType<{ 
 export const AdminDashboardView: React.FC = () => {
   const {
     state,
-    isCloudConnected,
+    sessionUser,
     activeRestaurant,
     setActiveRestaurantById,
     adminTab,
     setAdminTab,
   } = useTableTap();
 
+  const isSuperAdmin = sessionUser.role === 'super_admin';
+
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
       <div className="flex flex-col lg:flex-row gap-6 items-start">
         {/* Left Sidebar (256px desktop, horizontal scroll tabs on mobile) */}
         <aside className="no-print w-full lg:w-64 shrink-0 space-y-4">
-          {/* Active Restaurant Context Switcher */}
+          {/* Active Restaurant Context Card */}
           <div className="rounded-xl bg-white border border-[#E2DDD0] p-4">
-            <label htmlFor="admin-tenant-select" className="block text-[11px] font-semibold text-[#5E6862]">
-              Active Restaurant Tenant
-            </label>
-            <select
-              id="admin-tenant-select"
-              value={activeRestaurant.id}
-              onChange={(e) => setActiveRestaurantById(e.target.value)}
-              className="mt-1.5 w-full min-h-[38px] px-2.5 py-1.5 text-sm font-semibold text-[#11382B] bg-[#F8F6F0] border border-[#E2DDD0] rounded-lg focus:outline-none focus:border-[#11382B]"
-            >
-              {state.restaurants.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
+            {isSuperAdmin && state.restaurants.length > 1 ? (
+              <>
+                <label htmlFor="admin-tenant-select" className="block text-[11px] font-semibold text-[#5E6862]">
+                  Active Restaurant Tenant
+                </label>
+                <select
+                  id="admin-tenant-select"
+                  value={activeRestaurant.id}
+                  onChange={(e) => setActiveRestaurantById(e.target.value)}
+                  className="mt-1.5 w-full min-h-[38px] px-2.5 py-1.5 text-sm font-semibold text-[#11382B] bg-[#F8F6F0] border border-[#E2DDD0] rounded-lg focus:outline-none focus:border-[#11382B]"
+                >
+                  {state.restaurants.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : (
+              <>
+                <p className="text-[11px] font-semibold text-[#5E6862]">Active Restaurant</p>
+                <p className="mt-1 font-editorial text-base font-semibold text-[#11382B] truncate">
+                  {activeRestaurant.name}
+                </p>
+              </>
+            )}
             <p className="mt-2 text-[11px] text-[#5E6862]">
-              {activeRestaurant.city} · {isCloudConnected ? 'Supabase Sync' : 'Demo Mode (Local)'}
+              {activeRestaurant.city ? `${activeRestaurant.city} · ` : ''}Supabase Realtime
             </p>
           </div>
 

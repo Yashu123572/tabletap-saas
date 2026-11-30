@@ -6,12 +6,10 @@ type AuthMode = 'login' | 'register' | 'forgot';
 
 export const AuthOnboardingView: React.FC = () => {
   const {
-    isCloudConnected,
     sessionUser,
     signInWithEmail,
     registerRestaurant,
     requestPasswordReset,
-    switchDemoRole,
     signOut,
   } = useTableTap();
 
@@ -20,8 +18,8 @@ export const AuthOnboardingView: React.FC = () => {
   const [feedback, setFeedback] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
 
   // Login state
-  const [loginEmail, setLoginEmail] = useState('owner@kashispice.demo');
-  const [loginPassword, setLoginPassword] = useState('demo1234');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
 
   // Register restaurant state
   const [ownerName, setOwnerName] = useState('');
@@ -104,57 +102,32 @@ export const AuthOnboardingView: React.FC = () => {
             </ul>
           </div>
 
-          {/* Demo Role Switcher when running locally */}
+          {/* Authenticated Session Status */}
           <div className="mt-8 pt-6 border-t border-white/15">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#C5F277]">
               <Shield className="w-4 h-4" aria-hidden="true" />
-              <span>
-                {isCloudConnected
-                  ? 'Supabase Cloud Authentication Active'
-                  : 'Demo Mode Quick Role Access (Local Storage)'}
-              </span>
+              <span>Supabase Cloud Authentication Active</span>
             </div>
-            <p className="mt-1 text-xs text-white/70">
-              Current session: {sessionUser.fullName} ({sessionUser.role.replace('_', ' ')})
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => switchDemoRole('owner')}
-                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white text-left"
-              >
-                Restaurant Owner
-              </button>
-              <button
-                type="button"
-                onClick={() => switchDemoRole('kitchen')}
-                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white text-left"
-              >
-                Kitchen Chef
-              </button>
-              <button
-                type="button"
-                onClick={() => switchDemoRole('waiter')}
-                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white text-left"
-              >
-                Waiter Staff
-              </button>
-              <button
-                type="button"
-                onClick={() => switchDemoRole('super_admin')}
-                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#C5F277] hover:bg-[#B4E65E] text-xs font-bold text-[#11382B] text-left"
-              >
-                SaaS Super Admin
-              </button>
-            </div>
-            {sessionUser.email && (
-              <button
-                type="button"
-                onClick={() => void signOut()}
-                className="mt-3 text-xs text-white/75 underline hover:text-white"
-              >
-                Sign out current session
-              </button>
+            {sessionUser.isCloudSession ? (
+              <div className="mt-2 space-y-2">
+                <p className="text-xs text-white/80">
+                  Signed in as <span className="font-semibold text-white">{sessionUser.fullName}</span> (
+                  {sessionUser.role.replace('_', ' ')})
+                </p>
+                <p className="text-xs text-white/65">{sessionUser.email}</p>
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className="mt-1 text-xs text-[#C5F277] underline hover:text-white"
+                >
+                  Sign out current session
+                </button>
+              </div>
+            ) : (
+              <p className="mt-2 text-xs text-white/75 leading-relaxed">
+                Sign in with your verified restaurant owner, manager, kitchen, or waiter account, or
+                register a new restaurant workspace on the right.
+              </p>
             )}
           </div>
         </section>
@@ -326,9 +299,7 @@ export const AuthOnboardingView: React.FC = () => {
                   Sign In to TABLETAP
                 </h2>
                 <p className="mt-1 text-sm text-[#5E6862]">
-                  {isCloudConnected
-                    ? 'Sign in with your Supabase restaurant credentials.'
-                    : 'Demo accounts: owner@kashispice.demo, kitchen@kashispice.demo, waiter@kashispice.demo, or superadmin@tabletap.demo.'}
+                  Sign in with your Supabase restaurant owner or staff credentials.
                 </p>
               </div>
 
@@ -342,6 +313,7 @@ export const AuthOnboardingView: React.FC = () => {
                   required
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="owner@yourrestaurant.in"
                   className="mt-1 w-full min-h-[42px] px-3.5 py-2 text-sm rounded-lg border border-[#E2DDD0] focus:outline-none focus:border-[#11382B]"
                 />
               </div>
@@ -356,6 +328,7 @@ export const AuthOnboardingView: React.FC = () => {
                   required
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Enter your password"
                   className="mt-1 w-full min-h-[42px] px-3.5 py-2 text-sm rounded-lg border border-[#E2DDD0] focus:outline-none focus:border-[#11382B]"
                 />
               </div>

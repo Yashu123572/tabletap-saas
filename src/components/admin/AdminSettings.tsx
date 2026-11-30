@@ -1,16 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Database, RefreshCw, ShieldCheck, Upload, X } from 'lucide-react';
+import { Database, ShieldCheck, Upload, X } from 'lucide-react';
 import { useTableTap } from '../../context/TableTapContext';
-import { isSupabaseConfigured, uploadMenuImageToSupabase } from '../../lib/supabase';
-import { ConfirmDialog } from '../ConfirmDialog';
+import { uploadMenuImageToSupabase } from '../../lib/supabase';
 
 export const AdminSettings: React.FC = () => {
   const {
     activeRestaurant,
-    isCloudConnected,
     updateRestaurantProfile,
     updateRestaurantSettings,
-    resetDemoData,
     notify,
   } = useTableTap();
 
@@ -29,7 +26,6 @@ export const AdminSettings: React.FC = () => {
   );
   const [acceptDineIn, setAcceptDineIn] = useState(activeRestaurant.settings.acceptDineIn);
   const [acceptTakeaway, setAcceptTakeaway] = useState(activeRestaurant.settings.acceptTakeaway);
-  const [resetOpen, setResetOpen] = useState(false);
 
   useEffect(() => {
     setName(activeRestaurant.name);
@@ -56,23 +52,16 @@ export const AdminSettings: React.FC = () => {
       notify('Logo image must be smaller than 2 MB.', 'error');
       return;
     }
-    if (isSupabaseConfigured) {
-      setUploadingLogo(true);
-      try {
-        const uploaded = await uploadMenuImageToSupabase(activeRestaurant.id, file);
-        if (uploaded) setLogoUrl(uploaded);
-      } catch (err) {
-        notify(err instanceof Error ? err.message : 'Logo upload failed.', 'error');
-      } finally {
-        setUploadingLogo(false);
-      }
-      return;
+    setUploadingLogo(true);
+    try {
+      const uploaded = await uploadMenuImageToSupabase(activeRestaurant.id, file);
+      setLogoUrl(uploaded);
+      notify('Logo uploaded to Supabase Storage. Click Save Profile to publish.', 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Logo upload failed.', 'error');
+    } finally {
+      setUploadingLogo(false);
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setLogoUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleSaveProfile = (e: React.FormEvent) => {
@@ -356,58 +345,31 @@ export const AdminSettings: React.FC = () => {
         </div>
       </section>
 
-      {/* Supabase Free-Tier Setup Guide */}
+      {/* Supabase Cloud Database Status */}
       <section className="rounded-xl bg-white border border-[#E2DDD0] p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Database className="w-5 h-5 text-[#11382B]" aria-hidden="true" />
-            <h3 className="font-editorial text-lg font-semibold text-[#1B1F1D]">
-              Supabase Cloud Database ({isCloudConnected ? 'Connected' : 'Demo Mode — Local Only'})
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={() => setResetOpen(true)}
-            className="min-h-[38px] px-3.5 py-1.5 rounded-lg border border-[#E2DDD0] text-xs font-semibold text-[#3E4742] hover:bg-[#F8F6F0] inline-flex items-center gap-1.5 self-start sm:self-auto"
-          >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Reset Demo Data</span>
-          </button>
+        <div className="flex items-center gap-2">
+          <Database className="w-5 h-5 text-[#11382B]" aria-hidden="true" />
+          <h3 className="font-editorial text-lg font-semibold text-[#1B1F1D]">
+            Supabase Cloud Database (Connected)
+          </h3>
         </div>
 
         <ol className="list-decimal list-inside space-y-2 text-sm text-[#3E4742] leading-relaxed">
           <li>
-            Create a free project at <span className="font-semibold">supabase.com</span> (₹0 Free Tier includes Postgres, Auth, Realtime, and 1GB Storage).
+            Your restaurant workspace runs on Supabase PostgreSQL with Row Level Security (RLS), Realtime sync, and Supabase Storage for menu & logo photos.
           </li>
           <li>
-            Open <span className="font-semibold">SQL Editor</span> in Supabase and run the complete migration file located at{' '}
+            Database schema and security hardening migrations are versioned in{' '}
             <code className="font-mono text-xs bg-[#F8F6F0] px-1.5 py-0.5 rounded">supabase/schema.sql</code>{' '}
-            (creates all 13 tables, Row Level Security policies, atomic RPCs{' '}
-            <code className="font-mono text-xs bg-[#F8F6F0] px-1 py-0.5 rounded">create_restaurant_workspace</code>,{' '}
-            <code className="font-mono text-xs bg-[#F8F6F0] px-1 py-0.5 rounded">place_public_order</code>,{' '}
-            <code className="font-mono text-xs bg-[#F8F6F0] px-1 py-0.5 rounded">get_order_by_token</code>, Live Menu + Order Realtime publication, and image storage bucket).
+            and{' '}
+            <code className="font-mono text-xs bg-[#F8F6F0] px-1.5 py-0.5 rounded">supabase/migrations/</code>.
           </li>
           <li>
-            Copy your <code className="font-mono text-xs bg-[#F8F6F0] px-1.5 py-0.5 rounded">Project URL</code> and{' '}
-            <code className="font-mono text-xs bg-[#F8F6F0] px-1.5 py-0.5 rounded">anon public key</code> from Project Settings → API into{' '}
-            <code className="font-mono text-xs bg-[#F8F6F0] px-1.5 py-0.5 rounded">VITE_SUPABASE_URL</code> and{' '}
-            <code className="font-mono text-xs bg-[#F8F6F0] px-1.5 py-0.5 rounded">VITE_SUPABASE_ANON_KEY</code>. Never expose the service-role key in frontend code.
+            Build credentials (<code className="font-mono text-xs bg-[#F8F6F0] px-1.5 py-0.5 rounded">VITE_SUPABASE_URL</code> and{' '}
+            <code className="font-mono text-xs bg-[#F8F6F0] px-1.5 py-0.5 rounded">VITE_SUPABASE_ANON_KEY</code>) use only the public anon key; service-role keys are never exposed to the browser.
           </li>
         </ol>
       </section>
-
-      <ConfirmDialog
-        open={resetOpen}
-        title="Restore Default Demo Data?"
-        description="This clears local browser changes and restores the two sample restaurants (Varanasi & Ghazipur) with fresh orders."
-        confirmLabel="Restore Demo Data"
-        destructive
-        onConfirm={() => {
-          resetDemoData();
-          setResetOpen(false);
-        }}
-        onCancel={() => setResetOpen(false)}
-      />
     </div>
   );
 };

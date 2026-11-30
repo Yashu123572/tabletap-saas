@@ -19,10 +19,10 @@ export const AdminStaffManager: React.FC = () => {
   const [role, setRole] = useState<StaffRole>('waiter');
   const [error, setError] = useState('');
 
-  const handleAdd = (e: React.FormEvent) => {
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const result = addStaffMember({ fullName, email, phone, role });
+    const result = await addStaffMember({ fullName, email, phone, role });
     if (!result.ok) {
       setError(result.message || 'Could not add staff member.');
       return;

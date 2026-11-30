@@ -53,10 +53,10 @@ export const AdminTableQrManager: React.FC = () => {
     };
   }, [tenantTables, activeRestaurant.slug, origin]);
 
-  const handleAddTable = (e: React.FormEvent) => {
+  const handleAddTable = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
-    const result = saveTable({
+    const result = await saveTable({
       tableNumber,
       label: tableLabel,
       seats: Number(seats) || 4,

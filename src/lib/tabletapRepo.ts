@@ -703,7 +703,7 @@ export async function updateCloudOrderStatus(
   reason?: string
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const patch: Record<string, unknown> = {
     status: nextStatus,
@@ -736,7 +736,7 @@ export async function updateCloudOrderPayment(
   paymentStatus: PaymentStatus
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const { error } = await client
     .from('orders')
@@ -752,7 +752,7 @@ export async function updateCloudTableStatus(
   status: TableStatus
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const { error } = await client
     .from('restaurant_tables')
@@ -833,7 +833,7 @@ export async function updateCloudMenuItemPrice(
   price: number
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const { error } = await client
     .from('menu_items')
@@ -849,7 +849,7 @@ export async function toggleCloudMenuItemAvailability(
   nextAvailable: boolean
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const { error } = await client
     .from('menu_items')
@@ -861,7 +861,7 @@ export async function toggleCloudMenuItemAvailability(
 
 export async function deleteCloudMenuItem(restaurantId: string, itemId: string): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const { error } = await client
     .from('menu_items')
@@ -877,7 +877,7 @@ export async function addCloudCategory(
   sortOrder: number
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const { error } = await client.from('categories').insert({
     restaurant_id: restaurantId,
@@ -890,7 +890,7 @@ export async function addCloudCategory(
 
 export async function deleteCloudCategory(restaurantId: string, categoryId: string): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const { error } = await client
     .from('categories')
@@ -905,7 +905,7 @@ export async function saveCloudTable(
   input: { id?: string; tableNumber: string; label: string; seats: number }
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   if (input.id) {
     const { error } = await client
@@ -933,7 +933,7 @@ export async function saveCloudTable(
 
 export async function deleteCloudTable(restaurantId: string, tableId: string): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const { error } = await client
     .from('restaurant_tables')
@@ -948,7 +948,7 @@ export async function addCloudStaff(
   input: { fullName: string; email: string; phone: string; role: StaffRole }
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const { error } = await client.from('restaurant_members').insert({
     restaurant_id: restaurantId,
@@ -967,7 +967,7 @@ export async function toggleCloudStaffActive(
   nextActive: boolean
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const { error } = await client
     .from('restaurant_members')
@@ -983,7 +983,7 @@ export async function updateCloudStaffRole(
   role: StaffRole
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const { error } = await client
     .from('restaurant_members')
@@ -998,7 +998,7 @@ export async function updateCloudRestaurantProfile(
   patch: Partial<Pick<Restaurant, 'name' | 'tagline' | 'logoUrl' | 'address' | 'city' | 'phone' | 'email'>>
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const dbPatch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (patch.name !== undefined) dbPatch.name = patch.name;
@@ -1018,7 +1018,7 @@ export async function updateCloudRestaurantSettings(
   patch: Partial<RestaurantSettings>
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const dbPatch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (patch.gstPercent !== undefined) dbPatch.gst_percent = patch.gstPercent;
@@ -1039,7 +1039,7 @@ export async function toggleCloudRestaurantActive(
   nextActive: boolean
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const { error } = await client
     .from('restaurants')
@@ -1053,7 +1053,7 @@ export async function updateCloudRestaurantPlan(
   planId: string
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) throw new Error('Supabase client is not configured.');
 
   const { error } = await client
     .from('restaurants')

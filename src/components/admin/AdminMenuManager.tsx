@@ -4,7 +4,7 @@ import { useTableTap } from '../../context/TableTapContext';
 import type { ItemAddon, ItemVariant, MenuItem } from '../../types/tabletap';
 import { formatInr } from '../../utils/orderMath';
 import { DISH_IMAGES } from '../../utils/tenantStore';
-import { isSupabaseConfigured, uploadMenuImageToSupabase } from '../../lib/supabase';
+import { uploadMenuImageToSupabase } from '../../lib/supabase';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { DishImage } from '../DishImage';
 
@@ -20,7 +20,6 @@ const PRESET_PHOTOS = [
 export const AdminMenuManager: React.FC = () => {
   const {
     activeRestaurant,
-    isCloudConnected,
     tenantCategories,
     tenantMenuItems,
     saveMenuItem,
@@ -132,26 +131,16 @@ export const AdminMenuManager: React.FC = () => {
       return;
     }
 
-    if (isSupabaseConfigured) {
-      setUploading(true);
-      try {
-        const uploadedUrl = await uploadMenuImageToSupabase(activeRestaurant.id, file);
-        if (uploadedUrl) setImageUrl(uploadedUrl);
-      } catch (err) {
-        setFormError(err instanceof Error ? err.message : 'Upload failed.');
-      } finally {
-        setUploading(false);
-      }
-      return;
+    setUploading(true);
+    setFormError('');
+    try {
+      const uploadedUrl = await uploadMenuImageToSupabase(activeRestaurant.id, file);
+      setImageUrl(uploadedUrl);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Image upload failed.');
+    } finally {
+      setUploading(false);
     }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setImageUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleSubmitItem = (e: React.FormEvent) => {
@@ -206,7 +195,7 @@ export const AdminMenuManager: React.FC = () => {
             Menu Management
           </h2>
           <p className="mt-1 text-sm text-[#5E6862]">
-            Tap any price to update it instantly — changes reflect live on the Customer QR Menu ({isCloudConnected ? 'Supabase Realtime' : 'Live Sync'}).
+            Tap any price to update it instantly — changes reflect live on the Customer QR Menu via Supabase Realtime.
           </p>
         </div>
         <button

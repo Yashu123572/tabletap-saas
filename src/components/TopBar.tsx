@@ -18,6 +18,7 @@ export const TopBar: React.FC = () => {
     setWorkspace,
     sessionUser,
     isQrMode,
+    hasAnyRestaurants,
     activeRestaurant,
     activeTableNumber,
   } = useTableTap();
@@ -39,7 +40,8 @@ export const TopBar: React.FC = () => {
 
   // Dedicated, distraction-free Customer QR Digital Menu header (zero staff/admin nav clutter)
   if (isDedicatedCustomerHeader) {
-    const initials = activeRestaurant.name
+    const brandName = hasAnyRestaurants ? activeRestaurant.name : 'TABLETAP';
+    const initials = brandName
       .split(/\s+/)
       .slice(0, 2)
       .map((w) => w[0]?.toUpperCase() || '')
@@ -49,10 +51,10 @@ export const TopBar: React.FC = () => {
       <header className="no-print sticky top-0 z-40 bg-white border-b border-[#E2DDD0]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            {activeRestaurant.logoUrl ? (
+            {hasAnyRestaurants && activeRestaurant.logoUrl ? (
               <img
                 src={activeRestaurant.logoUrl}
-                alt={`${activeRestaurant.name} logo`}
+                alt={`${brandName} logo`}
                 className="w-8 h-8 rounded-lg object-cover border border-[#E2DDD0] shrink-0"
               />
             ) : (
@@ -64,14 +66,16 @@ export const TopBar: React.FC = () => {
               </div>
             )}
             <span className="font-editorial text-lg font-semibold tracking-tight text-[#11382B] truncate">
-              {activeRestaurant.name}
+              {brandName}
             </span>
           </div>
 
           <div className="flex items-center gap-4 shrink-0">
-            <span className="font-mono text-xs font-semibold text-[#11382B] tabular-nums whitespace-nowrap">
-              Table {activeTableNumber}
-            </span>
+            {hasAnyRestaurants && (
+              <span className="font-mono text-xs font-semibold text-[#11382B] tabular-nums whitespace-nowrap">
+                Table {activeTableNumber}
+              </span>
+            )}
             {!isQrMode && (
               <button
                 type="button"
